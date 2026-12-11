@@ -86,7 +86,12 @@ jobs:
             python -m grid_pipeline.fetch_cli "$dataset" --start "$start" --end "$end" --root data
           done
           python scripts/refresh_nws_bwi.py --root data
-          python scripts/refresh_ncei.py --root data
+          # A fresh runner has no NCEI archive (data/ is gitignored), so the
+          # catch-up wrapper had nothing to extend and exited 1 on every run
+          # since 2026-11-23. Bootstrap from three years back (the stress
+          # definition's history span) only when the archive is absent.
+          ncei_start=$(date -u -d '3 years ago' +%Y-%m-%d)
+          python scripts/refresh_ncei.py --root data --bootstrap-start "$ncei_start"
 
       - name: Mirror raw zone into Supabase Postgres
         env:

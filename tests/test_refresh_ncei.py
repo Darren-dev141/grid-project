@@ -1,5 +1,5 @@
 """NCEI catch-up wrapper: window derivation, dry run, and delegation to ncei.fetch; no network."""
-from datetime import date
+from datetime import date, timedelta
 import json
 
 import httpx
@@ -90,3 +90,46 @@ def test_failure_exits_nonzero_without_a_traceback(tmp_path, capsys):
 def test_missing_archive_asks_for_an_explicit_start(tmp_path, capsys):
     assert refresh_ncei.main(['--root', str(tmp_path)], today=date(2026, 11, 5)) == 1
     assert 'explicit --start' in capsys.readouterr().err
+
+
+def test_bootstrap_fills_a_missing_archive_in_bounded_windows(tmp_path, capsys):
+    seen = []
+
+    def handler(request):
+        start = date.fromisoformat(request.url.params['startDate'])
+        end = date.fromisoformat(request.url.params['endDate'])  # inclusive
+        seen.append((start, end))
+        days = [start + timedelta(days=i)
+                for i in range((end - start).days + 1)]
+        return httpx.Response(200, content=json.dumps([_row(d.isoformat()) for d in days]).encode())
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        code = refresh_ncei.main(['--root', str(tmp_path), '--bootstrap-start', '2024-06-01'],
+                                 client=client, today=date(2026, 12, 11))
+    assert code == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert (printed['status'], printed['windows']) == ('bootstrapped', 3)
+    assert all((end - start).days < 366 for start, end in seen)
+    assert seen[0][0] == date(2024, 6, 1) and seen[-1][1] == date(2026, 12, 10)
+    assert refresh_ncei.latest_recorded_date(tmp_path) == date(2026, 12, 10)
+
+
+def test_bootstrap_start_is_ignored_once_an_archive_exists(tmp_path, monkeypatch, capsys):
+    _archive(tmp_path, '2026-11-04')
+    monkeypatch.setattr(ncei, 'fetch', _no_network)
+    code = refresh_ncei.main(['--root', str(tmp_path), '--bootstrap-start', '2024-06-01'],
+                             today=date(2026, 11, 5))
+    assert code == 0
+    assert json.loads(capsys.readouterr().out)['status'] == 'current'
+
+
+def test_bootstrap_failure_exits_nonzero(tmp_path, capsys):
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503))) as client:
+        code = refresh_ncei.main(['--root', str(tmp_path), '--bootstrap-start', '2026-12-01'],
+                                 client=client, today=date(2026, 12, 11))
+    assert code == 1
+    assert refresh_ncei.latest_recorded_date(tmp_path) is None
+
+
+def test_missing_archive_without_bootstrap_still_fails(tmp_path, capsys):
+    assert refresh_ncei.main(['--root', str(tmp_path)], today=date(2026, 12, 11)) == 1

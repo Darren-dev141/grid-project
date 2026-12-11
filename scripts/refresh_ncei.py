@@ -56,16 +56,59 @@ def plan_window(latest: date, today: date, overlap_days: int) -> tuple[date, dat
     return start, today
 
 
+MAX_WINDOW_DAYS = 366  # grid_pipeline.ncei.fetch accepts at most 366 days per request
+
+
+def bootstrap(root: Path, start: date, today: date, *, dry_run: bool, client=None) -> int:
+    """Fetch [start, today) into a root that has no NCEI archive, in <=366-day windows."""
+    if start >= today:
+        print(f'--bootstrap-start {start.isoformat()} is not before today {today.isoformat()}',
+              file=sys.stderr)
+        return 1
+    windows = []
+    cursor = start
+    while cursor < today:
+        window_end = min(cursor + timedelta(days=MAX_WINDOW_DAYS), today)
+        windows.append((cursor, window_end))
+        cursor = window_end
+    if dry_run:
+        print(json.dumps({'status': 'dry_run_bootstrap', 'start': start.isoformat(),
+                          'end': today.isoformat(), 'windows': len(windows)}, sort_keys=True))
+        return 0
+    days = 0
+    for window_start, window_end in windows:
+        try:
+            result = ncei.fetch(root, window_start, window_end, client=client)
+        except LoadError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        except Exception:
+            print('NCEI refresh failed; check local storage and network', file=sys.stderr)
+            return 1
+        days += int(result.get('days', 0))
+    print(json.dumps({'status': 'bootstrapped', 'start': start.isoformat(),
+                      'end': today.isoformat(), 'windows': len(windows), 'days': days},
+                     sort_keys=True))
+    return 0
+
+
 def main(argv=None, *, client=None, today: date | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--root', type=Path, default=DEFAULT_ROOT)
     parser.add_argument('--overlap-days', type=int, default=3)
+    parser.add_argument('--bootstrap-start', type=date.fromisoformat, default=None,
+                        help='when the root has no NCEI archive yet (for example a fresh CI '
+                             'runner), fetch from this date up to today instead of failing; '
+                             'ignored once an archive exists')
     parser.add_argument('--dry-run', action='store_true',
                         help='print the window and the equivalent grid-temps command; no network')
     args = parser.parse_args(argv)
     today = today or datetime.now(ET).date()
     latest = latest_recorded_date(args.root)
+    if latest is None and args.bootstrap_start is not None:
+        return bootstrap(args.root, args.bootstrap_start, today, dry_run=args.dry_run,
+                         client=client)
     if latest is None:
         print(f'no NCEI archive at {args.root}; run grid-temps with an explicit --start',
               file=sys.stderr)
