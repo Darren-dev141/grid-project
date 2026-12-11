@@ -111,9 +111,13 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_DB_NAME: ${{ secrets.SUPABASE_DB_NAME }}
         run: |
+          # Same selection as the documented brief build (README): the retired v1
+          # PJM price model needs the bge_pnode_id var, which is unset, and the
+          # public brief shows demand in MW, not prices.
           python -m grid_pipeline.dbt_runner build \
             --project-dir dbt --profiles-dir dbt \
             --target supabase \
+            --exclude 'pjm_bge_hourly_price+' \
             --target-path dbt/target --log-path dbt/logs
 
       - name: Deployment status note
