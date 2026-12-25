@@ -6,9 +6,25 @@ permissions:
   contents: read
   actions: read
 jobs:
-  tests-and-ledger:
-    name: tests-and-ledger
+  # The dbt tests start a full dbt process each and saturate a runner, so they are
+  # spread over three runners. A new test file runs in the "rest" shard by default.
+  # A shard that names a file which no longer exists fails instead of skipping it.
+  tests:
+    name: tests (${{ matrix.shard }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: eia-dbt
+            select: tests/test_dbt.py
+          - shard: weather-dbt
+            select: tests/test_nws_dbt.py tests/test_ncei_dbt.py
+          - shard: rest
+            select: >-
+              --ignore=tests/test_dbt.py
+              --ignore=tests/test_nws_dbt.py
+              --ignore=tests/test_ncei_dbt.py
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,18 +42,48 @@ jobs:
           python -m pip install --disable-pip-version-check 'uv>=0.13,<0.14'
           uv pip install --system --compile-bytecode -e '.[dev]' 'dbt-core>=1.13.0b1,<2'
           uv pip list --system | grep -E '^(dbt|duckdb|pytest|numpy)'
-      - name: Secret pattern scan
-        run: python scripts/s4_secret_scan.py
-      - name: Full tests
+      - name: Tests
         env:
           DBT_SEND_ANONYMOUS_USAGE_STATS: 'false'
-        # One worker per runner vCPU. Most of the time goes to about 25 separate dbt
-        # subprocesses; each test has its own tmp_path warehouse, so they can overlap.
-        # worksteal rebalances the few long dbt tests between workers.
-        run: python -m pytest -ra -n auto --dist worksteal --durations=25
+        # One worker per runner vCPU. Each test has its own tmp_path warehouse, so
+        # they can overlap. worksteal rebalances the few long dbt tests.
+        run: python -m pytest -ra -n auto --dist worksteal --durations=25 ${{ matrix.select }}
+
+  # These need only the standard library, the runner's time zone data and full Git
+  # history, so they run beside the tests without installing the dependencies.
+  ledger:
+    name: secret scan and ledger
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Secret pattern scan
+        run: python scripts/s4_secret_scan.py
       - name: Ledger integrity verification
         run: python -m grid_pipeline.ledger verify --integrity-only
       - name: Prospective ledger witness verification
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python -m grid_pipeline.ledger verify --witness
+
+  # Branch protection requires this check name. It must run even when a job above
+  # fails, because GitHub counts a skipped required check as passed.
+  tests-and-ledger:
+    name: tests-and-ledger
+    if: always()
+    needs: [tests, ledger]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to have succeeded
+        run: |
+          echo "tests: ${{ needs.tests.result }}, ledger: ${{ needs.ledger.result }}"
+          test "${{ needs.tests.result }}" = success
+          test "${{ needs.ledger.result }}" = success
