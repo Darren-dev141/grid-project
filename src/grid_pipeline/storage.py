@@ -66,10 +66,11 @@ def ingest(database: Path, root: Path, source: str, dataset: str, body: bytes,
                 [source, dataset, digest, str(path.resolve()), committed],
             )
             if records:
-                conn.executemany("INSERT INTO raw.records VALUES (?,?,?,?,?)", [
-                    (source, dataset, digest, i, json.dumps(row))
-                    for i, row in enumerate(records)
-                ])
+                # One statement, not executemany: DuckDB's Python client repeats failed
+                # optional-import lookups for every bound value, which dominated ingest time.
+                conn.execute("""INSERT INTO raw.records
+                    SELECT $1, $2, $3, unnest(range(len($4))), unnest($4)""",
+                    [source, dataset, digest, [json.dumps(row) for row in records]])
             conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")
