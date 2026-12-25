@@ -51,7 +51,9 @@ jobs:
 
   # These need only the standard library, the runner's time zone data and full Git
   # history, so they run beside the tests without installing the dependencies.
-  ledger:
+  # Do not give this job the id "ledger": GitHub exports the id as GITHUB_JOB, and the
+  # ledger access guard rejects any environment value that resolves to ledger/.
+  verify:
     name: secret scan and ledger
     runs-on: ubuntu-latest
     env:
@@ -79,11 +81,11 @@ jobs:
   tests-and-ledger:
     name: tests-and-ledger
     if: always()
-    needs: [tests, ledger]
+    needs: [tests, verify]
     runs-on: ubuntu-latest
     steps:
       - name: Require every job to have succeeded
         run: |
-          echo "tests: ${{ needs.tests.result }}, ledger: ${{ needs.ledger.result }}"
+          echo "tests: ${{ needs.tests.result }}, verify: ${{ needs.verify.result }}"
           test "${{ needs.tests.result }}" = success
-          test "${{ needs.ledger.result }}" = success
+          test "${{ needs.verify.result }}" = success
