@@ -88,10 +88,13 @@ jobs:
           python scripts/refresh_nws_bwi.py --root data
           # A fresh runner has no NCEI archive (data/ is gitignored), so the
           # catch-up wrapper had nothing to extend and exited 1 on every run
-          # since 2026-11-23. Bootstrap from three years back (the stress
-          # definition's history span) only when the archive is absent.
-          ncei_start=$(date -u -d '3 years ago' +%Y-%m-%d)
-          python scripts/refresh_ncei.py --root data --bootstrap-start "$ncei_start"
+          # since 2026-11-23. Bootstrap at least three years back (the stress
+          # definition's history span) only when the archive is absent. The start
+          # and the windows sit on fixed calendar dates: a start that slides by a
+          # day changes every digest, and the mirror then stores all ~1,080 days
+          # again on every run.
+          ncei_start="$(( $(date -u +%Y) - 3 ))-01-01"
+          python scripts/refresh_ncei.py --root data --bootstrap-start "$ncei_start" --calendar-windows
 
       - name: Mirror raw zone into Supabase Postgres
         env:

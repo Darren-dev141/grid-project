@@ -57,16 +57,31 @@ def plan_window(latest: date, today: date, overlap_days: int) -> tuple[date, dat
 
 
 MAX_WINDOW_DAYS = 366  # grid_pipeline.ncei.fetch accepts at most 366 days per request
+PUBLICATION_LAG_DAYS = 60  # a window closed longer ago than this must have rows
 
 
-def bootstrap(root: Path, start: date, today: date, *, dry_run: bool, client=None) -> int:
+def calendar_windows(start: date, today: date) -> list[tuple[date, date]]:
+    """[start, today) cut at each January 1, and at quarter starts within today's year.
+
+    A closed window asks NCEI the same question every day and gets the same bytes, so its
+    digest repeats and the Postgres mirror already holds it. Windows counted from a moving
+    start never repeat, and every row is stored again on every run.
+    """
+    cuts = [date(year, 1, 1) for year in range(start.year + 1, today.year + 1)]
+    cuts += [date(today.year, month, 1) for month in (4, 7, 10)]
+    edges = [start, *(cut for cut in cuts if start < cut < today), today]
+    return list(zip(edges, edges[1:]))
+
+
+def bootstrap(root: Path, start: date, today: date, *, dry_run: bool, client=None,
+              calendar: bool = False) -> int:
     """Fetch [start, today) into a root that has no NCEI archive, in <=366-day windows."""
     if start >= today:
         print(f'--bootstrap-start {start.isoformat()} is not before today {today.isoformat()}',
               file=sys.stderr)
         return 1
-    windows = []
-    cursor = start
+    windows = calendar_windows(start, today) if calendar else []
+    cursor = today if calendar else start
     while cursor < today:
         window_end = min(cursor + timedelta(days=MAX_WINDOW_DAYS), today)
         windows.append((cursor, window_end))
@@ -85,6 +100,11 @@ def bootstrap(root: Path, start: date, today: date, *, dry_run: bool, client=Non
         except Exception:
             print('NCEI refresh failed; check local storage and network', file=sys.stderr)
             return 1
+        if calendar and window_end < today - timedelta(days=PUBLICATION_LAG_DAYS) \
+                and not result.get('days'):
+            print(f'NCEI returned no days for {window_start.isoformat()} to '
+                  f'{window_end.isoformat()}', file=sys.stderr)
+            return 1
         days += int(result.get('days', 0))
     print(json.dumps({'status': 'bootstrapped', 'start': start.isoformat(),
                       'end': today.isoformat(), 'windows': len(windows), 'days': days},
@@ -101,6 +121,9 @@ def main(argv=None, *, client=None, today: date | None = None) -> int:
                         help='when the root has no NCEI archive yet (for example a fresh CI '
                              'runner), fetch from this date up to today instead of failing; '
                              'ignored once an archive exists')
+    parser.add_argument('--calendar-windows', action='store_true',
+                        help='cut the bootstrap at fixed calendar dates, so finished windows '
+                             'repeat byte for byte and a mirror can skip them')
     parser.add_argument('--dry-run', action='store_true',
                         help='print the window and the equivalent grid-temps command; no network')
     args = parser.parse_args(argv)
@@ -108,7 +131,7 @@ def main(argv=None, *, client=None, today: date | None = None) -> int:
     latest = latest_recorded_date(args.root)
     if latest is None and args.bootstrap_start is not None:
         return bootstrap(args.root, args.bootstrap_start, today, dry_run=args.dry_run,
-                         client=client)
+                         client=client, calendar=args.calendar_windows)
     if latest is None:
         print(f'no NCEI archive at {args.root}; run grid-temps with an explicit --start',
               file=sys.stderr)
