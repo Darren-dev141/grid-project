@@ -2,12 +2,12 @@
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 import duckdb
 import httpx
 
+import dbt_harness
 from grid_pipeline import ncei
 from grid_pipeline.storage import ingest
 from test_ncei import START, END, row
@@ -20,7 +20,7 @@ def run_dbt(root):
     project = Path(__file__).resolve().parents[1] / 'dbt'
     args = [sys.executable, '-m', 'grid_pipeline.dbt_runner', 'build', '--project-dir', str(project), '--profiles-dir', str(project),
             '--target-path', str(root / 'target'), '--log-path', str(root / 'logs'), '--select', 'ncei_*']
-    return subprocess.run(args, env=env, capture_output=True, text=True, timeout=120)
+    return dbt_harness.run(args, env=env, capture_output=True, text=True, timeout=120)
 
 
 def test_revisions_reversion_quality_and_staging(tmp_path):

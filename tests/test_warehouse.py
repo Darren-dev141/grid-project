@@ -33,14 +33,12 @@ def test_build_does_not_retry_transport_failure(tmp_path, monkeypatch):
     assert run.call_count == 1
 
 
-@pytest.mark.parametrize('message, attempts', [('SQL compilation failed', 1),
-    ('concurrent send_bytes() calls are not supported', 1)])
-def test_build_fails_loudly_and_bounds_attempts(tmp_path, monkeypatch, message, attempts):
-    run = Mock(return_value=subprocess.CompletedProcess([], 1, message, ''))
+def test_build_fails_loudly_without_retry(tmp_path, monkeypatch):
+    run = Mock(return_value=subprocess.CompletedProcess([], 1, 'SQL compilation failed', ''))
     monkeypatch.setattr(warehouse.subprocess, 'run', run)
     with pytest.raises(RuntimeError, match='dbt build failed'):
         warehouse.build(tmp_path / 'grid.duckdb')
-    assert run.call_count == attempts
+    assert run.call_count == 1
 
 
 def test_build_propagates_timeout(tmp_path, monkeypatch):

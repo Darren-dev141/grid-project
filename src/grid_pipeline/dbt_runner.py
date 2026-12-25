@@ -22,7 +22,7 @@ class SerializedNotifierContext:
         return queue
 
 
-def main():
+def serialize_windows_notifier():
     if sys.platform == 'win32':
         import dbt.graph.thread_pool as pools
 
@@ -34,6 +34,10 @@ def main():
                 super()._setup_queues()
 
         pools.DbtThreadPool = SerializedDbtThreadPool
+
+
+def main():
+    serialize_windows_notifier()
     from dbt.cli.main import cli
     cli()
 

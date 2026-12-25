@@ -85,11 +85,12 @@ def test_prospective_scanner_uses_ledger_owner(monkeypatch):
     ('scripts/../ledger/definitions/stress-index-v1.toml', ''),
     ('./ledger/./definitions/../definitions//stress-index-v1.toml', ''),
     ('../ledger/definitions/stress-index-v1.toml', 'scripts'),
-    ('./grid-project/ledger/definitions/stress-index-v1.toml', '..'),
+    ('./{checkout}/ledger/definitions/stress-index-v1.toml', '..'),
 ])
 @pytest.mark.parametrize('source', ['environment', 'config'])
 def test_relative_dynamic_child_path_is_denied(monkeypatch, value, cwd_suffix, source):
     repo = Path(__file__).resolve().parents[1]
+    value = value.format(checkout=repo.name)
     monkeypatch.setenv('INPUT', value)
     config = {'path': os.environ['INPUT']}
     if source == 'environment':

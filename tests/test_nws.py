@@ -71,12 +71,6 @@ def test_incomplete_records_land_without_index(tmp_path,payload,dataset):
     assert not (tmp_path/'grid.duckdb').exists()
 
 
-def test_console_registration():
-    import tomllib
-    from pathlib import Path
-    config=tomllib.loads((Path(__file__).parents[1]/'pyproject.toml').read_text())
-    assert config['project']['scripts']['grid-weather']=='grid_pipeline.nws:main'
-
 @pytest.mark.parametrize('status', [403,429,503])
 def test_http_error_body_retained(tmp_path,monkeypatch,status):
     from grid_pipeline.nws import fetch

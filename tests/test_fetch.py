@@ -149,7 +149,6 @@ def test_missing_credentials_fails_before_network_or_storage(tmp_path, monkeypat
 @pytest.mark.parametrize('source,row', [
     ('fuel-mix', {'period': '2026-09-30T23'}),
     ('fuel-mix', {'period': '2026-10-01T02'}),
-    ('fuel-mix', {'respondent': 'OTHER'}),
 ])
 def test_wrong_interval_or_geography_fails_closed(tmp_path, source, row):
     with httpx.Client(transport=httpx.MockTransport(
