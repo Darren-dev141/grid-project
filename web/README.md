@@ -1,6 +1,6 @@
 # Beat the Grid Astryx UI
 
-The public pages are static React 19 server renders using Astryx components and the neutral theme. `styles.source.mjs` is compiled with the StyleX Babel plugin; its generated atomic stylesheet and Astryx's distributed CSS are served from `site/`. Vercel continues to serve committed `site/` with no build command. Do not commit `node_modules/` or `.build/`.
+The public pages are static React 19 server renders using Astryx components and the neutral theme. `styles.source.mjs` is compiled with the StyleX Babel plugin; its generated atomic stylesheet and Astryx's distributed CSS are served from `site/`. The build drops Astryx rules for classes no page uses (`prune-css.mjs`). Vercel continues to serve committed `site/` with no build command. Do not commit `node_modules/` or `.build/`.
 
 Publication safety hold: neither the Python renderer nor the Astryx renderer may write into the production `site/` directory until a trustworthy warehouse provenance check exists. This blocks genuine warehouses too, because the current inputs cannot prove they are not synthetic. Rendering to a separate review directory remains possible; manually copying review output or committing hand-edited pages bypasses the hold and does not establish provenance.
 

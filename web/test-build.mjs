@@ -50,6 +50,15 @@ for (const page of [home, charge])
   assert.ok(page("body").text().includes("The brief above is a separate retrospective reconstruction, not a prospective issuance."));
 for (const name of ["robots.txt", "llms.txt", "sitemap.xml"])
   assert.equal(readFileSync(resolve(out, name), "utf8"), readFileSync(resolve(root, "public", name), "utf8"));
+const shipped = readFileSync(resolve(out, "astryx.css"), "utf8");
+const packaged = readFileSync(fileURLToPath(import.meta.resolve("@astryxdesign/core/astryx.css")), "utf8");
+const defines = (css, name) => new RegExp(`\\.${name}(?![\\w-])`).test(css);
+for (const page of [home, charge, dash])
+  for (const node of page("[class]").toArray())
+    for (const name of page(node).attr("class").split(/\s+/))
+      assert.ok(!defines(packaged, name) || defines(shipped, name), `astryx.css lost .${name}`);
+assert.ok(shipped.includes("@layer reset, astryx-base, astryx-theme;"));
+assert.ok(shipped.length < packaged.length / 4, `astryx.css is ${shipped.length} bytes`);
 assert.ok(home("#map").length);
 assert.ok(
   home("script")
