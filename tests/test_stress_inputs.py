@@ -34,10 +34,11 @@ def add_batch(path, source, dataset, digest, loaded_at, rows, *, observed_at=Non
         connection.execute('INSERT INTO raw.batches VALUES (?, ?, ?, ?, ?, ?, ?)',
                            [source, dataset, digest, '', loaded_at, committed, observed_at])
         if rows:
-            connection.executemany('INSERT INTO raw.records VALUES (?, ?, ?, ?, ?)', [
-                (source, dataset, digest, number, json.dumps(row))
-                for number, row in enumerate(rows)
-            ])
+            # One statement: row-by-row inserts commit, and sync to disk, once per row.
+            connection.execute('''INSERT INTO raw.records
+                SELECT ?, ?, ?, unnest(range(?)), unnest(?::VARCHAR[])''',
+                               [source, dataset, digest, len(rows),
+                                [json.dumps(row) for row in rows]])
 
 
 def hourly_rows(day):
