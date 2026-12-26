@@ -1,13 +1,21 @@
 """Synthetic raw-to-mart checks using the real DuckDB/dbt DAG."""
 from datetime import date, datetime, timedelta, timezone
 import json
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import duckdb
 import pytest
 
+import dbt_harness
+from grid_pipeline import warehouse
 from grid_pipeline.storage import ingest
 from grid_pipeline.warehouse import build
+
+
+@pytest.fixture
+def in_process_dbt(monkeypatch):
+    monkeypatch.setattr(warehouse, 'subprocess', SimpleNamespace(run=dbt_harness.run))
 
 
 def test_daily_history_dst_quality_gaps_and_peak_ties(tmp_path):
@@ -64,7 +72,7 @@ def test_daily_history_dst_quality_gaps_and_peak_ties(tmp_path):
         assert conn.execute('select count(*), count(distinct local_date) from marts.mart_day_history').fetchone() == (245, 245)
 
 
-def test_empty_history(tmp_path):
+def test_empty_history(tmp_path, in_process_dbt):
     db = tmp_path / 'grid.duckdb'
     ingest(db, tmp_path, 'eia', 'bootstrap', b'{"response":{"data":[]}}')
     build(db, select=['+mart_day_history'], artifact_root=tmp_path)
@@ -73,7 +81,7 @@ def test_empty_history(tmp_path):
 
 
 @pytest.mark.parametrize('local_day, expected', [(date(2026, 3, 8), 23), (date(2026, 11, 1), 25)])
-def test_dst_day_missing_one_interval_is_incomplete(tmp_path, local_day, expected):
+def test_dst_day_missing_one_interval_is_incomplete(tmp_path, in_process_dbt, local_day, expected):
     start = datetime.combine(local_day, datetime.min.time(), ZoneInfo('America/New_York')).astimezone(timezone.utc)
     # On the fall date this omits one of the repeated 01:00 endings. Twenty-four
     # usable intervals still cannot make a twenty-five-hour day complete.
@@ -88,7 +96,7 @@ def test_dst_day_missing_one_interval_is_incomplete(tmp_path, local_day, expecte
         assert conn.execute('select expected_hours, ok_hours, complete from marts.mart_day_history').fetchone() == (expected, expected - 1, False)
 
 
-def test_malformed_pjm_value_fails_scoped_build(tmp_path):
+def test_malformed_pjm_value_fails_scoped_build(tmp_path, in_process_dbt):
     db = tmp_path / 'grid.duckdb'
     row = {'period': '2026-10-01T12', 'respondent': 'PJM', 'type': 'D',
            'value': 'provider format changed', 'value-units': 'megawatthours'}

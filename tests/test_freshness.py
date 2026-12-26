@@ -1,9 +1,13 @@
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import subprocess
+from types import SimpleNamespace
 
 import pytest
 
+import dbt_harness
+from grid_pipeline import publish as publication
 from grid_pipeline.freshness import check, main
 from grid_pipeline.publish import publish
 from test_publish import PROJECT, load
@@ -12,7 +16,9 @@ from test_publish import PROJECT, load
 NOW = datetime(2026, 11, 1, 8, tzinfo=timezone.utc)
 
 
-def test_recent_publication_is_fresh(tmp_path):
+def test_recent_publication_is_fresh(tmp_path, monkeypatch):
+    monkeypatch.setattr(publication, 'subprocess', SimpleNamespace(
+        run=dbt_harness.run, TimeoutExpired=subprocess.TimeoutExpired))
     root, output = tmp_path / 'data', tmp_path / 'export'
     load(root)
     publish(root / 'grid.duckdb', output, PROJECT, 999, data_kind='synthetic')

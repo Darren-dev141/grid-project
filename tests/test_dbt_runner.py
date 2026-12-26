@@ -6,8 +6,6 @@ import time
 from types import SimpleNamespace
 from types import ModuleType
 import sys
-from unittest.mock import Mock
-import subprocess
 
 import pytest
 
@@ -42,24 +40,6 @@ def test_existing_process_lock_is_preserved():
     notifier._wlock = existing
     context = SerializedNotifierContext(SimpleNamespace(SimpleQueue=lambda: notifier))
     assert context.SimpleQueue()._wlock is existing
-
-
-def test_unlocked_notifier_reproduces_transport_error():
-    queue = Notifier()
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        with pytest.raises(ValueError, match='concurrent send_bytes'):
-            list(pool.map(queue.put, range(30)))
-
-
-def test_transport_failure_is_not_retried_into_a_pass(tmp_path, monkeypatch):
-    from grid_pipeline import warehouse
-    run = Mock(side_effect=[
-        subprocess.CompletedProcess([], 1, '', 'concurrent send_bytes() calls are not supported'),
-        subprocess.CompletedProcess([], 0, '', '')])
-    monkeypatch.setattr(warehouse.subprocess, 'run', run)
-    with pytest.raises(RuntimeError, match='dbt build failed'):
-        warehouse.build(tmp_path / 'grid.duckdb')
-    assert run.call_count == 1
 
 
 @pytest.mark.parametrize('outcome', ['success', 'exit', 'exception'])

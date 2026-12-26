@@ -11,6 +11,7 @@ from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from grid_pipeline.ledger import read_definition
@@ -234,18 +235,20 @@ def _archive(databases, *, backdated_day=None):
     days = ([date(2025, 6, 11) + timedelta(days=n) for n in range(43)]
             + [date(2026, 6, 11) + timedelta(days=n) for n in range(18)])
     stamp = datetime(2026, 6, 29, 20, tzinfo=UTC)
-    for number, day in enumerate(days):
-        load_rows = hourly_rows(day)
-        for row in load_rows:                          # flat day, distinct level per day
-            row['value'] = 100 + number
-        indexed, committed = stamp, stamp + timedelta(minutes=1)
-        if day == backdated_day:
-            indexed, committed = stamp, ISSUE + timedelta(hours=1)
-        add_batch(load_database, 'eia', EIA_DATASET, f'd{number}', indexed, load_rows,
-                  observed_at=committed)
-        add_batch(temperature_database, 'ncei', NCEI_DATASET, f't{number}', indexed,
-                  [temperature_row(day, high=str(60 + number % 30), low=str(45 + number % 12))],
-                  observed_at=committed)
+    # Holding both files open keeps every add_batch from reopening and checkpointing them.
+    with duckdb.connect(str(load_database)), duckdb.connect(str(temperature_database)):
+        for number, day in enumerate(days):
+            load_rows = hourly_rows(day)
+            for row in load_rows:                          # flat day, distinct level per day
+                row['value'] = 100 + number
+            indexed, committed = stamp, stamp + timedelta(minutes=1)
+            if day == backdated_day:
+                indexed, committed = stamp, ISSUE + timedelta(hours=1)
+            add_batch(load_database, 'eia', EIA_DATASET, f'd{number}', indexed, load_rows,
+                      observed_at=committed)
+            add_batch(temperature_database, 'ncei', NCEI_DATASET, f't{number}', indexed,
+                      [temperature_row(day, high=str(60 + number % 30), low=str(45 + number % 12))],
+                      observed_at=committed)
     return days
 
 

@@ -4,12 +4,12 @@ import json
 import hashlib
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 import duckdb
 import pytest
 
+import dbt_harness
 from grid_pipeline.storage import ingest
 
 
@@ -59,7 +59,7 @@ def run_dbt(root, command='build', *, generation_only=False, demand_only=False):
     selection = (['--select', 'eia_pjm_hourly_generation'] if generation_only
                  else ['--select', 'eia_pjm_hourly_demand', 'eia_bge_hourly_demand']
                  if demand_only else ['--vars', '{bge_pnode_id: 999}'])
-    result = subprocess.run([
+    result = dbt_harness.run([
         sys.executable, '-m', 'grid_pipeline.dbt_runner', command, '--project-dir', str(PROJECT),
         '--profiles-dir', str(PROJECT), '--target-path', str(root / 'target'),
         '--log-path', str(root / 'logs'), *selection,

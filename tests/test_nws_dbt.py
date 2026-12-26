@@ -2,12 +2,12 @@
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 import duckdb
 import pytest
 
+import dbt_harness
 from grid_pipeline.storage import ingest
 
 PROJECT = Path(__file__).resolve().parents[1] / 'dbt'
@@ -20,7 +20,7 @@ def run_dbt(root):
     args = [sys.executable, '-m', 'grid_pipeline.dbt_runner', 'build', '--project-dir', str(PROJECT),
             '--profiles-dir', str(PROJECT), '--target-path', str(root / 'target'),
             '--log-path', str(root / 'logs'), '--select', 'nws_*']
-    return subprocess.run(args, env=env, capture_output=True, text=True, timeout=120)
+    return dbt_harness.run(args, env=env, capture_output=True, text=True, timeout=120)
 
 
 def seed(root, dataset, payloads, digest, fetched='2026-11-01T12:00:00Z', committed=True):
@@ -172,10 +172,9 @@ def test_nws_dbt_end_date_collision_shape(tmp_path):
     assert thu[2] == 38          # Overnight low lands on Thursday
     assert thu[3] == 1 and thu[4] == 1
     # Thursday Night's low lands on Friday, not Thursday
-    if '2026-11-07' in by_date:
-        fri = by_date['2026-11-07']
-        assert fri[2] == 30
-        assert fri[1] is None
+    fri = by_date['2026-11-07']
+    assert fri[2] == 30
+    assert fri[1] is None
 
 
 def test_nws_dbt_end_date_missing_low_flagged(tmp_path):

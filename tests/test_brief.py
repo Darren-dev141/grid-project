@@ -11,6 +11,7 @@ import grid_pipeline.brief as brief_module
 from grid_pipeline import ledger
 from grid_pipeline.brief import BriefFacts, _fmt_time, _warehouse_facts, render, render_brief
 from grid_pipeline.model import Forecast
+from test_stress_inputs import add_batch, make_database
 
 
 UTC = timezone.utc
@@ -18,29 +19,6 @@ NEW_YORK = ZoneInfo('America/New_York')
 EIA_DATASET = 'electricity/rto/region-data'
 NCEI_DATASET = 'daily-summaries'
 NWS_DATASET = 'forecast_bwi'
-
-
-def make_database(path):
-    with duckdb.connect(str(path)) as connection:
-        connection.execute('CREATE SCHEMA raw')
-        connection.execute('''CREATE TABLE raw.batches (
-            source VARCHAR, dataset VARCHAR, digest VARCHAR, path VARCHAR,
-            loaded_at TIMESTAMPTZ, committed BOOLEAN, observed_at TIMESTAMPTZ,
-            PRIMARY KEY (source, dataset, digest))''')
-        connection.execute('''CREATE TABLE raw.records (
-            source VARCHAR, dataset VARCHAR, digest VARCHAR, row_number INTEGER,
-            payload JSON, PRIMARY KEY (source, dataset, digest, row_number))''')
-
-
-def add_batch(path, source, dataset, digest, loaded_at, rows, *, observed_at=None):
-    with duckdb.connect(str(path)) as connection:
-        connection.execute('INSERT INTO raw.batches VALUES (?, ?, ?, ?, ?, ?, ?)',
-                           [source, dataset, digest, '', loaded_at, True, observed_at])
-        if rows:
-            connection.executemany('INSERT INTO raw.records VALUES (?, ?, ?, ?, ?)', [
-                (source, dataset, digest, number, json.dumps(row))
-                for number, row in enumerate(rows)
-            ])
 
 
 def hourly_rows(day, base):

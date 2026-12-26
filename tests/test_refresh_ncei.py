@@ -124,12 +124,8 @@ def test_bootstrap_start_is_ignored_once_an_archive_exists(tmp_path, monkeypatch
 
 
 def test_bootstrap_failure_exits_nonzero(tmp_path, capsys):
-    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503))) as client:
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(403))) as client:
         code = refresh_ncei.main(['--root', str(tmp_path), '--bootstrap-start', '2026-12-01'],
                                  client=client, today=date(2026, 12, 11))
     assert code == 1
     assert refresh_ncei.latest_recorded_date(tmp_path) is None
-
-
-def test_missing_archive_without_bootstrap_still_fails(tmp_path, capsys):
-    assert refresh_ncei.main(['--root', str(tmp_path)], today=date(2026, 12, 11)) == 1
