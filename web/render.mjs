@@ -17,6 +17,7 @@ import {
 import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { rejectUnverifiedSiteOutput } from "./publication-guard.mjs";
+import { pruneCss } from "./prune-css.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const [source, receiptDir, dest] = process.argv.slice(2);
 if (!source || !receiptDir || !dest)
@@ -329,6 +330,7 @@ write(
   resolve(dest, "grid.css"),
   "body{margin:0;background:#f6f8f7;color:#13251e;font-family:system-ui,sans-serif;line-height:1.55}a{color:#075d48}a[aria-current=page]{font-weight:700;text-decoration-thickness:3px}main p,main li{max-width:75ch}table{min-width:620px;width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{border-bottom:1px solid #c6d4cc;text-align:left;padding:12px}.leaflet-container{font-family:system-ui,sans-serif}\n",
 );
+const used = new Set();
 for (const route of ["/", "/charge-now", "/dashboard"]) {
   const title = "Beat the Grid — " + target,
     description = noCall
@@ -360,6 +362,10 @@ for (const route of ["/", "/charge-now", "/dashboard"]) {
       : resolve(dest, route.slice(1), "index.html");
   mkdir(dirname(path), { recursive: true });
   write(path, html);
+  const page = load(html);
+  page("[class]").each((_, n) => page(n).attr("class").split(/\s+/).forEach((c) => used.add(c)));
+  // Scripts may add classes at runtime, so every word in one counts as used.
+  page("script").each((_, n) => (page(n).html().match(/[\w-]+/g) || []).forEach((c) => used.add(c)));
   console.log(
     "built",
     route,
@@ -369,3 +375,5 @@ for (const route of ["/", "/charge-now", "/dashboard"]) {
     receipts.length,
   );
 }
+const astryxPath = resolve(dest, "astryx.css");
+write(astryxPath, pruneCss(read(astryxPath, "utf8"), used));
