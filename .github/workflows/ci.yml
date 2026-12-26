@@ -24,7 +24,10 @@ jobs:
       - name: Full tests
         env:
           DBT_SEND_ANONYMOUS_USAGE_STATS: 'false'
-        run: python -m pytest -ra
+        # One worker per runner vCPU. Most of the time goes to about 25 separate dbt
+        # subprocesses; each test has its own tmp_path warehouse, so they can overlap.
+        # worksteal rebalances the few long dbt tests between workers.
+        run: python -m pytest -ra -n auto --dist worksteal --durations=25
       - name: Ledger integrity verification
         run: python -m grid_pipeline.ledger verify --integrity-only
       - name: Prospective ledger witness verification

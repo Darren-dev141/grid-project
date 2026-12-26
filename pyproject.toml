@@ -10,7 +10,7 @@ requires-python = ">=3.11"
 dependencies = ["duckdb>=1.2,<2", "httpx>=0.28,<1", "tzdata>=2025.1", "numpy>=2,<3"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<10", "dbt-duckdb>=1.9,<2", "dbt-postgres>=1.9,<2", "psycopg[binary]>=3.2,<4"]
+dev = ["pytest>=8,<10", "pytest-xdist>=3.8,<4", "dbt-duckdb>=1.9,<2", "dbt-postgres>=1.9,<2", "psycopg[binary]>=3.2,<4"]
 
 [project.scripts]
 grid = "grid_pipeline.cli:main"
