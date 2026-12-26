@@ -3,9 +3,11 @@
 S5 deployment layer (PLAN decision 4): ingestion stays DuckDB-local and
 append-only; this script copies raw.batches / raw.records into the Supabase
 Postgres database so `dbt build --target supabase` reads the same raw sources
-the local target reads. Inserts are keyed on the raw tables' primary keys with
-ON CONFLICT DO NOTHING, so re-running a window is a no-op and the Postgres raw
-zone accumulates history across scheduled runs.
+the local target reads. Inserts are keyed on the raw tables' primary keys, so
+re-running a window adds no rows and the Postgres raw zone accumulates history
+across scheduled runs. A batch seen again only moves its observed_at forward,
+as local ingestion does, so a value that is revised and then reverted resolves
+to the latest observation. loaded_at stays the first indexing time.
 
 Connection comes only from the environment, using the same variable names as
 dbt/profiles.yml's `supabase` output (SUPABASE_DB_HOST / _PORT / _USER /
@@ -50,6 +52,17 @@ CREATE TABLE IF NOT EXISTS raw.records (
     payload JSONB,
     PRIMARY KEY (source, dataset, digest, row_number)
 )
+"""
+
+
+UPSERT_BATCH = """
+INSERT INTO raw.batches AS b
+    (source, dataset, digest, path, loaded_at, committed, observed_at)
+VALUES (%s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT (source, dataset, digest) DO UPDATE
+    SET observed_at = EXCLUDED.observed_at
+    WHERE EXCLUDED.committed AND b.committed
+        AND EXCLUDED.observed_at > coalesce(b.observed_at, b.loaded_at)
 """
 
 
@@ -121,11 +134,7 @@ def transfer(database: Path) -> int:
             cur.execute(RECORDS_DDL)
             before_b = cur.execute("SELECT count(*) FROM raw.batches").fetchone()[0]
             before_r = cur.execute("SELECT count(*) FROM raw.records").fetchone()[0]
-            cur.executemany(
-                "INSERT INTO raw.batches (source, dataset, digest, path, loaded_at, committed, observed_at) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
-                batches,
-            )
+            cur.executemany(UPSERT_BATCH, batches)
             cur.executemany(
                 "INSERT INTO raw.records (source, dataset, digest, row_number, payload) "
                 "VALUES (%s, %s, %s, %s, %s::jsonb) ON CONFLICT DO NOTHING",
